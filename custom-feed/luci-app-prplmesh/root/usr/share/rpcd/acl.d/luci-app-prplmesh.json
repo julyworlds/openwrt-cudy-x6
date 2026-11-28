@@ -29,6 +29,9 @@
 				],
 				"/usr/libexec/prplmesh/bin/beerocks_cli -c bml_conn_map": [
 					"exec"
+				],
+				"/tmp/prplmesh_agent_features.json": [
+					"read"
 				]
 			}
 		},

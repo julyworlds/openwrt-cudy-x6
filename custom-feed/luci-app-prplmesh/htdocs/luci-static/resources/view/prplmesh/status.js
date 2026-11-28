@@ -2,13 +2,16 @@
 'require view';
 'require poll';
 'require dom';
+'require fs';
 'require tools.prplmesh as pm';
 
 return view.extend({
 	load: function() {
 		return Promise.all([
 			L.resolveDefault(pm.callServiceList('prplmesh'), {}),
-			pm.loadMap()
+			pm.loadMap(),
+			/* what each agent was seen doing, written by the controller */
+			L.resolveDefault(fs.read('/tmp/prplmesh_agent_features.json'), '{}')
 		]);
 	},
 
@@ -76,12 +79,61 @@ return view.extend({
 		}));
 	},
 
+	/* Learned agent features: why clients of an agent are measured or moved
+	 * one way or another. */
+	renderFeatures: function(nodes, featuresText) {
+		var features = {};
+		try { features = JSON.parse(featuresText || '{}') || {}; } catch (e) {}
+		var names = {};
+		nodes.forEach(function(n) { names[n.almac.toLowerCase()] = n.gateway ? _('Router') : n.name; });
+		var macs = Object.keys(features);
+		if (!macs.length)
+			return E('div');
+
+		var state = function(s, inUse) {
+			var color = s == 'works' ? 'green' : (s == 'not working' ? '#c00' : '#888');
+			var label = { 'works': _('works'), 'not working': _('not working'), 'unknown': _('not tried yet') }[s] || s;
+			return E('span', { 'style': 'color:' + color }, (s == 'not working' && inUse) ? _('%s (retrying)').format(label) : label);
+		};
+		var yesno = function(v, yes, no) {
+			return E('span', { 'style': 'color:' + (v ? 'green' : '#888') }, v ? yes : no);
+		};
+
+		return E('div', { 'class': 'cbi-section' }, [
+			E('h3', _('Agent capabilities')),
+			E('p', { 'class': 'cbi-section-descr' },
+				_('Learned from what each agent actually does. Clients are measured and moved with the standard EasyMesh mechanisms while their agent supports them; otherwise the other agents measure them and they are moved by disconnecting them, only if enabled in Settings.')),
+			E('table', { 'class': 'table' }, [
+				E('tr', { 'class': 'tr table-titles' }, [
+					E('th', { 'class': 'th' }, _('Agent')),
+					E('th', { 'class': 'th' }, _('802.11k relay')),
+					E('th', { 'class': 'th' }, _('BSS transition (802.11v)')),
+					E('th', { 'class': 'th' }, _('Connection events')),
+					E('th', { 'class': 'th' }, _('Measures other clients')),
+					E('th', { 'class': 'th' }, _('Steers on its own'))
+				])
+			].concat(macs.map(function(mac) {
+				var f = features[mac];
+				return E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td left' }, [ names[mac] || mac, E('br'), E('small', mac + (f.prplmesh ? ' · prplMesh' : '')) ]),
+					E('td', { 'class': 'td left' }, state(f.beacon_metrics, f.beacon_metrics_in_use)),
+					E('td', { 'class': 'td left' }, state(f.btm_steering, f.btm_steering_in_use)),
+					E('td', { 'class': 'td left' }, f.association_events == 'yes' ? E('span', { 'style': 'color:green' }, _('yes'))
+						: (f.association_events == 'no' ? E('span', { 'style': 'color:#c00' }, _('no (learned from its reports)')) : E('span', { 'style': 'color:#888' }, _('not seen yet')))),
+					E('td', { 'class': 'td left' }, yesno(f.unassociated_metrics, _('yes'), _('no'))),
+					E('td', { 'class': 'td left' }, yesno(f.agent_initiated_steering, _('advertised'), _('no')))
+				]);
+			})))
+		]);
+	},
+
 	renderAll: function(data) {
 		var map = data[1], res = map.res, text = map.text;
 
 		return E('div', {}, [
 			this.renderService(data[0] || {}),
 			this.renderNodes(map.nodes),
+			this.renderFeatures(map.nodes, data[2]),
 			E('details', { 'class': 'cbi-section' }, [
 				E('summary', _('Raw output (bml_conn_map)')),
 				E('pre', { 'style': 'white-space:pre-wrap' }, text || (res ? res.stderr : _('Command failed')))
