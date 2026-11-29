@@ -38,6 +38,23 @@ function countText(value, one, many) {
 	return n == 1 ? one : many.format(n);
 }
 
+/*
+ * Section help: a paragraph and a list of points. LuCI puts section
+ * descriptions in place as HTML, so the text is escaped here.
+ */
+function escapeHtml(text) {
+	return String(text).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;');
+}
+
+function help(paragraph, points, ordered) {
+	const tag = ordered ? 'ol' : 'ul';
+
+	return '<p>' + escapeHtml(paragraph) + '</p>' + (points && points.length
+		? '<' + tag + ' style="margin:.3em 0 .6em 1.5em;list-style:' + (ordered ? 'decimal' : 'disc') + '">' +
+			points.map(p => '<li>' + escapeHtml(p) + '</li>').join('') + '</' + tag + '>'
+		: '');
+}
+
 function gridSection(m, type, title, description) {
 	const s = m.section(form.GridSection, type, title, description);
 	s.addremove = true;
@@ -95,41 +112,53 @@ return view.extend({
 		const checks = uci.sections('unblock', 'check').map(s => s['.name']);
 		let m, s, o;
 
-		m = new form.Map('unblock', _('Unblock'),
-			_('Routes the addresses your ISP blocks through another exit (a VPN, another line), so that blocking a shared address doesn\'t take unrelated sites down. Nothing is configured by default: add an exit, then the lists, detectors and checks of your case.'));
+		m = new form.Map('unblock', _('Unblock'), help(
+			_('Routes the addresses your ISP blocks through another exit (a VPN, another line), so that blocking a shared address doesn\'t take unrelated sites down. Only new connections to those addresses change route; everything else goes as usual. Nothing is configured by default. To set it up:'), [
+				_('Exits: add the interface blocked addresses go through.'),
+				_('Lists and detectors: say which addresses are blocked. A list gives them from the web; a detector notices them by how they answer.'),
+				_('Checks: say how the router confirms a block before routing a detected address, and while a list doesn\'t update.'),
+				_('Enable the service below and save.')
+			], true));
 
-		s = m.section(form.NamedSection, 'globals', 'globals', _('General'));
-		s.tab('general', _('General'));
-		s.tab('rechecks', _('Rechecks'));
-		o = s.taboption('general', form.Flag, 'enabled', _('Enabled'),
-			exits.length ? null : _('Add an exit first: without one nothing is routed.'));
-		o = s.taboption('rechecks', form.Value, 'recheck_spacing', _('Seconds between rechecks'),
-			_('Routed addresses are probed again one at a time, at most one every this many seconds.'));
-		o.datatype = 'uinteger';
-		o.placeholder = '120';
-		o = s.taboption('rechecks', form.Value, 'recheck_initial', _('First recheck after (s)'),
-			_('Then twice as long each time the address is still blocked.'));
+		s = m.section(form.TableSection, 'globals', _('Service'), help(
+			_('Routed addresses are checked again one at a time, first after "First recheck", then twice as long each time they are still blocked, up to "Longest wait"; when they are no longer blocked they go back to the normal route.')));
+		s.anonymous = true;
+		s.addremove = false;
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		o = s.option(form.Value, 'recheck_initial', _('First recheck (s)'));
 		o.datatype = 'uinteger';
 		o.placeholder = '1800';
-		o = s.taboption('rechecks', form.Value, 'recheck_max', _('Longest wait between rechecks (s)'));
+		o = s.option(form.Value, 'recheck_max', _('Longest wait (s)'));
 		o.datatype = 'uinteger';
 		o.placeholder = '43200';
-		o = s.taboption('rechecks', form.Value, 'probe_spacing', _('Seconds between probes of detected addresses'));
+		o = s.option(form.Value, 'recheck_spacing', _('One recheck every (s)'));
+		o.datatype = 'uinteger';
+		o.placeholder = '120';
+		o = s.option(form.Value, 'probe_spacing', _('One probe every (s)'));
 		o.datatype = 'uinteger';
 		o.placeholder = '5';
-		o = s.taboption('rechecks', form.Value, 'ok_ttl', _('Remember addresses found not blocked for (s)'));
+		o = s.option(form.Value, 'ok_ttl', _('Trust a clean check for (s)'));
 		o.datatype = 'uinteger';
 		o.placeholder = '21600';
 
-		s = gridSection(m, 'exit', _('Exits'),
-			_('Interfaces through which blocked addresses are routed. While an exit is down, its connections take the normal route.'));
+		s = gridSection(m, 'exit', _('Exits'), help(
+			_('Where blocked addresses are routed. Add one for each interface you want to use, usually a VPN that isn\'t blocked; lists, detectors and fixed addresses each choose one.'), [
+				_('Name: any (letters, digits and "_"); it is how the other sections refer to it.'),
+				_('Interface: a network interface of the router (VPN, second line, mobile).'),
+				_('While the interface is down its connections take the normal route, so nothing breaks; blocked sites just stay blocked.')
+			]));
 		o = s.option(widgets.NetworkSelect, 'interface', _('Interface'));
 		o.nocreate = true;
 		o.rmempty = false;
 		o.textvalue = function(sid) { return this.cfgvalue(sid) || _('none'); };
 
-		s = gridSection(m, 'source', _('Lists'),
-			_('Lists of blocked addresses published on the web. Each update replaces the addresses of the list; those it stops giving take the normal route again.'));
+		s = gridSection(m, 'source', _('Lists'), help(
+			_('Lists of blocked addresses published on the web. Add one for each list you trust; its addresses are routed while it gives them and go back to the normal route when it stops giving them.'), [
+				_('Text format: one address or range per line ("#" starts a comment).'),
+				_('JSON format: "Items" is the path of the array of entries, "Address" the field with the address, and "Condition" an optional field the entry must have with "Condition value" (e.g. only the ones whose last state is "true"). Paths use dots and positions: data, stateChanges[-1].state ([-1] is the last element).'),
+				_('It is downloaded every "Update every" seconds and only processed when it changed.'),
+				_('If it can\'t be downloaded for "Not updating after" seconds, its addresses are rechecked one by one with "Recheck with", so a dead list doesn\'t keep routing addresses that are no longer blocked.')
+			]));
 		enabledOption(s);
 		exitOption(s, exits);
 		o = s.option(form.ListValue, 'format', _('Format'));
@@ -140,44 +169,53 @@ return view.extend({
 		o.rmempty = false;
 		o.validate = (id, v) => validUrl(v) || _('An http:// or https:// address without spaces or quotes');
 		o.textvalue = function(sid) { return shorten(this.cfgvalue(sid), 48); };
-		o = s.option(form.Value, 'items', _('Items'), _('JSON path of the array whose elements are the items, e.g. "data" (empty: the document is the array).'));
+		o = s.option(form.Value, 'items', _('Items'), _('Path of the array whose elements are the entries, e.g. "data" (empty: the document itself is the array).'));
 		o.depends('format', 'json');
 		o.modalonly = true;
-		o = s.option(form.Value, 'ip', _('Address'), _('Path of the address in an item, e.g. "ip" (empty: the item is the address).'));
+		o = s.option(form.Value, 'ip', _('Address'), _('Path of the address in an entry, e.g. "ip" (empty: the entry is the address).'));
 		o.depends('format', 'json');
 		o.modalonly = true;
-		o = s.option(form.Value, 'condition', _('Condition'), _('Optional path of a value the item must have, e.g. "stateChanges[-1].state" ([-1] is the last element).'));
+		o = s.option(form.Value, 'condition', _('Condition'), _('Optional path of a value the entry must have, e.g. "stateChanges[-1].state" ([-1] is the last element, [*] any).'));
 		o.depends('format', 'json');
 		o.modalonly = true;
-		o = s.option(form.Value, 'condition_value', _('Condition value'), _('e.g. "true"'));
+		o = s.option(form.Value, 'condition_value', _('Condition value'), _('The value it must have, e.g. "true".'));
 		o.depends('format', 'json');
 		o.modalonly = true;
 		numberOption(s, 'interval', _('Update every (s)'), 'min(60)', '300');
 		numberOption(s, 'stale_after', _('Not updating after (s)'), 'uinteger', '21600',
 			_('From then on its addresses are rechecked one by one.'));
-		o = checkOption(s, checks, _('Recheck with'), _('Check used while the list doesn\'t update.'));
+		o = checkOption(s, checks, _('Recheck with'), _('Check used while the list doesn\'t update; without one its addresses stay routed.'));
 		o.modalonly = true;
 
-		s = gridSection(m, 'detector', _('Detectors'),
-			_('Look at the answer accepting each connection from these ranges; when it doesn\'t look like the real server, the router checks the address once and, if it is blocked, routes it.'));
+		s = gridSection(m, 'detector', _('Detectors'), help(
+			_('Notice blocked addresses that no list has. Add one for each provider whose addresses get blocked (for example a CDN): only the answers accepting connections to its ranges are looked at, so the rest of your traffic isn\'t analysed.'), [
+				_('Ranges: the address ranges of the provider.'),
+				_('Expected answer: the values its real servers answer with (MSS, window scale, window, TTL); an answer that differs comes from something else, like blocking equipment. "Suspicious answer" is the opposite: the values of the blocking equipment.'),
+				_('To get the values, run "unblockd probe ADDRESS" on the router with an address of the provider that works, and with one that is blocked.'),
+				_('An address that doesn\'t match is checked once with "Confirm with", and only routed if the check says it is blocked.')
+			]));
 		enabledOption(s);
 		exitOption(s, exits);
 		checkOption(s, checks, _('Confirm with'));
-		o = s.option(form.DynamicList, 'range', _('Ranges'));
+		o = s.option(form.DynamicList, 'range', _('Ranges'), _('Address ranges of the provider, e.g. 104.16.0.0/13.'));
 		o.datatype = 'or(cidr,ipaddr)';
 		o.textvalue = function(sid) { return countText(this.cfgvalue(sid), _('1 range'), _('%d ranges')); };
 		o = s.option(form.ListValue, 'mode', _('Mode'));
 		o.value('expect', _('Expected answer: detect what differs'));
 		o.value('suspect', _('Suspicious answer: detect what matches'));
 		o.modalonly = true;
-		numberOption(s, 'mss', _('MSS (IPv4)'), 'uinteger');
-		numberOption(s, 'mss6', _('MSS (IPv6)'), 'uinteger');
-		numberOption(s, 'wscale', _('Window scale'), 'range(0,14)');
-		numberOption(s, 'window', _('Window'), 'uinteger');
-		numberOption(s, 'ttl', _('TTL / hop limit'), 'range(1,255)');
+		numberOption(s, 'mss', _('MSS (IPv4)'), 'uinteger', null, _('Maximum segment size the server announces over IPv4. Empty: not compared.'));
+		numberOption(s, 'mss6', _('MSS (IPv6)'), 'uinteger', null, _('The same over IPv6 (usually 20 less). Empty: not compared.'));
+		numberOption(s, 'wscale', _('Window scale'), 'range(0,14)', null, _('Empty: not compared.'));
+		numberOption(s, 'window', _('Window'), 'uinteger', null, _('Empty: not compared.'));
+		numberOption(s, 'ttl', _('TTL / hop limit'), 'range(1,255)', null, _('It depends on where you are; usually better left empty.'));
 
-		s = gridSection(m, 'check', _('Checks'),
-			_('How the router confirms that an address is blocked: it connects to it itself, through the normal route. "unblockd probe ADDRESS" shows how an address answers.'));
+		s = gridSection(m, 'check', _('Checks'), help(
+			_('How the router confirms that an address is blocked: it connects to it itself, through the normal route, and looks at the answer. Detectors use one before routing an address, and lists while they don\'t update. Add one for each way of telling.'), [
+				_('TLS: the router greets the address for a made-up name. The real servers of a shared provider refuse a name they don\'t host, while blocking equipment answers anything with its own certificate: then "Blocked when it answers with" is "a handshake".'),
+				_('TCP fingerprint: compares the window scale and MSS of the answer with the expected ones.'),
+				_('"unblockd probe ADDRESS" on the router shows how an address answers.')
+			]));
 		o = s.option(form.ListValue, 'type', _('Type'));
 		o.value('tls', _('TLS: answer to a name the real server can\'t know'));
 		o.value('fingerprint', _('TCP fingerprint'));
@@ -185,7 +223,7 @@ return view.extend({
 		o = s.option(form.Value, 'port', _('Port'));
 		o.datatype = 'port';
 		o.placeholder = '443';
-		o = s.option(form.Value, 'sni', _('Name'));
+		o = s.option(form.Value, 'sni', _('Name'), _('A name no real server hosts.'));
 		o.placeholder = 'unblock-probe.invalid';
 		o.depends('type', 'tls');
 		o.modalonly = true;
@@ -196,13 +234,14 @@ return view.extend({
 		o.modalonly = true;
 		o = numberOption(s, 'wscale', _('Expected window scale'), 'range(0,14)');
 		o.depends('type', 'fingerprint');
-		o = numberOption(s, 'mss', _('Expected MSS'), 'uinteger');
+		o = numberOption(s, 'mss', _('Expected MSS'), 'uinteger', null, _('As "unblockd probe" shows it (the announced MSS minus TCP options).'));
 		o.depends('type', 'fingerprint');
 		numberOption(s, 'timeout', _('Timeout (s)'), 'range(1,30)', '3');
 
-		s = gridSection(m, 'static', _('Fixed addresses'), _('Addresses always routed through an exit.'));
+		s = gridSection(m, 'static', _('Fixed addresses'), help(
+			_('Addresses always routed through an exit, whether or not a list or detector finds them: for example a service you know is blocked.')));
 		exitOption(s, exits);
-		o = s.option(form.DynamicList, 'address', _('Addresses'));
+		o = s.option(form.DynamicList, 'address', _('Addresses'), _('Addresses or ranges.'));
 		o.datatype = 'or(cidr,ipaddr)';
 		o.textvalue = function(sid) { return countText(this.cfgvalue(sid), _('1 address'), _('%d addresses')); };
 
