@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=unblock
 PKG_VERSION:=1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -53,6 +53,8 @@ define Package/unblock/install
 	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/srcnat
 	$(INSTALL_DATA) ./files/fw4/chain-pre/srcnat/30-unblock.nft \
 		$(1)/usr/share/nftables.d/chain-pre/srcnat/
+	$(INSTALL_DIR) $(1)/usr/libexec/unblock
+	$(INSTALL_BIN) ./files/unblock.example $(1)/usr/libexec/unblock/example
 	$(INSTALL_DIR) $(1)/usr/share/unblock/examples
 	$(INSTALL_DATA) ./files/examples/* $(1)/usr/share/unblock/examples/
 endef
