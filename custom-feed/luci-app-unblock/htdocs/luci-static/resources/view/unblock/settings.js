@@ -1,7 +1,6 @@
 'use strict';
 'require view';
 'require form';
-'require fs';
 'require ui';
 'require uci';
 'require tools.widgets as widgets';
@@ -27,24 +26,6 @@ function validUrl(url) {
 function exitChoices(sections) {
 	return sections.filter(s => validName(s['.name'])).map(s => [s['.name'],
 		s.interface ? '%s (%s)'.format(s['.name'], s.interface) : '%s (%s)'.format(s['.name'], _('no interface'))]);
-}
-
-/* First paragraph of the comment heading an example file. */
-function exampleSummary(text) {
-	const out = [];
-
-	for (const line of (text || '').split('\n')) {
-		if (line.charAt(0) != '#')
-			break;
-		const words = line.substring(1).trim();
-		if (!words) {
-			if (out.length)
-				break;
-			continue;
-		}
-		out.push(words);
-	}
-	return out.join(' ');
 }
 
 function shorten(text, max) {
@@ -106,50 +87,16 @@ function numberOption(s, name, title, datatype, placeholder, description) {
 
 return view.extend({
 	load() {
-		return L.resolveDefault(fs.list('/usr/share/unblock/examples'), []).then(files => {
-			const names = (files || []).filter(f => f.type == 'file').map(f => f.name).sort();
-			return Promise.all([
-				Promise.all(names.map(n => L.resolveDefault(fs.read('/usr/share/unblock/examples/' + n), '')
-					.then(text => ({ name: n, summary: exampleSummary(text) })))),
-				uci.load('unblock')
-			]);
-		});
+		return uci.load('unblock');
 	},
 
-	renderExamples(examples) {
-		if (!examples.length)
-			return '';
-		return E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, _('Examples')),
-			E('div', { 'class': 'cbi-section-descr' },
-				_('Adds the sources, detectors and checks of a case to the configuration. It doesn\'t enable anything nor change the interface of an exit: choose it below and enable the service.')),
-			E('div', { 'class': 'cbi-section-node' }, examples.map(ex => E('div', { 'class': 'cbi-value' }, [
-				E('label', { 'class': 'cbi-value-title' }, ex.name),
-				E('div', { 'class': 'cbi-value-field' }, [
-					E('button', {
-						'class': 'cbi-button cbi-button-add',
-						'click': ui.createHandlerFn(this, () => fs.exec('/usr/libexec/unblock/example', [ex.name])
-							.then(res => {
-								if (res.code)
-									throw new Error(res.stderr || String(res.code));
-								location.reload();
-							})
-							.catch(e => ui.addNotification(null, E('p', e.message), 'error')))
-					}, _('Add to the configuration')),
-					ex.summary ? E('div', { 'class': 'cbi-value-description' }, ex.summary) : ''
-				])
-			])))
-		]);
-	},
-
-	render(data) {
-		const examples = data[0];
+	render() {
 		const exits = exitChoices(uci.sections('unblock', 'exit'));
 		const checks = uci.sections('unblock', 'check').map(s => s['.name']);
 		let m, s, o;
 
 		m = new form.Map('unblock', _('Unblock'),
-			_('Routes the addresses your ISP blocks through another exit (a VPN, another line), so that blocking a shared address doesn\'t take unrelated sites down. Nothing is configured by default: add an exit, then the lists, detectors and checks of your case, or start from an example.'));
+			_('Routes the addresses your ISP blocks through another exit (a VPN, another line), so that blocking a shared address doesn\'t take unrelated sites down. Nothing is configured by default: add an exit, then the lists, detectors and checks of your case.'));
 
 		s = m.section(form.NamedSection, 'globals', 'globals', _('General'));
 		s.tab('general', _('General'));
@@ -259,13 +206,6 @@ return view.extend({
 		o.datatype = 'or(cidr,ipaddr)';
 		o.textvalue = function(sid) { return countText(this.cfgvalue(sid), _('1 address'), _('%d addresses')); };
 
-		return m.render().then(node => {
-			const descr = node.querySelector('.cbi-map-descr');
-			const ex = this.renderExamples(examples);
-
-			if (ex && descr)
-				descr.parentNode.insertBefore(ex, descr.nextSibling);
-			return node;
-		});
+		return m.render();
 	}
 });

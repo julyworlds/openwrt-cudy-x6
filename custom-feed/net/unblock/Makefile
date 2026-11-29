@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=unblock
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -21,7 +21,7 @@ define Package/unblock/description
   Routes the addresses an ISP blocks through another exit (a VPN, another
   line), from lists published on the web and from a detector of answers that
   don't come from the real server. Generic: sources, detectors and checks are
-  configured for each case (see /usr/share/unblock/examples).
+  configured for each case.
 endef
 
 define Package/unblock/conffiles
@@ -53,10 +53,6 @@ define Package/unblock/install
 	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/srcnat
 	$(INSTALL_DATA) ./files/fw4/chain-pre/srcnat/30-unblock.nft \
 		$(1)/usr/share/nftables.d/chain-pre/srcnat/
-	$(INSTALL_DIR) $(1)/usr/libexec/unblock
-	$(INSTALL_BIN) ./files/unblock.example $(1)/usr/libexec/unblock/example
-	$(INSTALL_DIR) $(1)/usr/share/unblock/examples
-	$(INSTALL_DATA) ./files/examples/* $(1)/usr/share/unblock/examples/
 endef
 
 define Package/unblock/postinst
