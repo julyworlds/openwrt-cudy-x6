@@ -10,8 +10,14 @@
 				"/var/run/unblock/status.json": [
 					"read"
 				],
+				"/tmp/run/unblock/status.json": [
+					"read"
+				],
 				"/usr/share/unblock/examples": [
 					"list"
+				],
+				"/usr/share/unblock/examples/*": [
+					"read"
 				]
 			}
 		},
