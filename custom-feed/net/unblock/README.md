@@ -74,3 +74,7 @@ last element), `[*]` (any); an empty path is the item itself.
 to the ClientHello, window scale and MSS) to write detectors and checks;
 `unblockd extract json <items> <ip> [<condition> <value>] < file` shows what a
 source would load.
+
+Profiles: `/usr/libexec/unblock/profile export` prints the configuration and
+`/usr/libexec/unblock/profile import <file>` adds one (each section replaces
+the section of the same name); the settings page has both.
