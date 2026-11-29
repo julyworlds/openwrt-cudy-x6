@@ -8,7 +8,16 @@
 
 /* Section names become nftables set names: letters, digits, underscore. */
 function validName(name) {
-	return /^[A-Za-z0-9_]{1,24}$/.test(name);
+	const allowed = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_';
+	return !!name && name.length <= 24 && name.split('').every(c => allowed.indexOf(c) >= 0);
+}
+
+/* No regular expression literals here: the build minifier (jsmin) mangles some. */
+function validUrl(url) {
+	url = url || '';
+	if (url.indexOf('http://') != 0 && url.indexOf('https://') != 0)
+		return false;
+	return !['\'', '"', ' ', '\t', '\n'].some(c => url.indexOf(c) >= 0) && url.length > 8;
 }
 
 function exitChoices(sections) {
@@ -101,7 +110,7 @@ return view.extend({
 		o = s.option(form.Value, 'url', _('URL'));
 		o.datatype = 'string';
 		o.rmempty = false;
-		o.validate = (id, v) => /^https?:\/\/[^\s']+$/.test(v || '') || _('An http:// or https:// address without spaces or quotes');
+		o.validate = (id, v) => validUrl(v) || _('An http:// or https:// address without spaces or quotes');
 		o = s.option(form.ListValue, 'format', _('Format'));
 		o.value('lines', _('Text: one address or range per line'));
 		o.value('json', _('JSON'));
