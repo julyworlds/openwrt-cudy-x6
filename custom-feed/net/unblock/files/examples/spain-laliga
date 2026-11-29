@@ -12,7 +12,6 @@
 #              uci set unblock.globals.enabled=1; uci commit unblock
 
 set unblock.vpn=exit
-set unblock.vpn.interface=''
 
 set unblock.tls=check
 set unblock.tls.type='tls'
@@ -40,6 +39,7 @@ set unblock.cloudflare.mode='expect'
 set unblock.cloudflare.mss='1400'
 set unblock.cloudflare.wscale='13'
 set unblock.cloudflare.window='65535'
+delete unblock.cloudflare.range
 add_list unblock.cloudflare.range='173.245.48.0/20'
 add_list unblock.cloudflare.range='103.21.244.0/22'
 add_list unblock.cloudflare.range='103.22.200.0/22'

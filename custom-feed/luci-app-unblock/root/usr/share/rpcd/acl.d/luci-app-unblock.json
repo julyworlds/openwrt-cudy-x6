@@ -1,0 +1,29 @@
+{
+	"luci-app-unblock": {
+		"description": "Grant access to unblock status and settings",
+		"read": {
+			"uci": [
+				"unblock",
+				"network"
+			],
+			"file": {
+				"/var/run/unblock/status.json": [
+					"read"
+				],
+				"/usr/share/unblock/examples": [
+					"list"
+				]
+			}
+		},
+		"write": {
+			"uci": [
+				"unblock"
+			],
+			"file": {
+				"/usr/libexec/unblock/example": [
+					"exec"
+				]
+			}
+		}
+	}
+}
