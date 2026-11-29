@@ -3,7 +3,8 @@
  * The views must survive the minifier of the LuCI build (jsmin), which
  * mangles some regular expression literals.
  *
- *   node --test custom-feed/luci-app-unblock/tests/minify.test.js
+ *   OPENWRT_TREE=/path/to/openwrt node --test luci-app-unblock/tests/minify.test.js
+ * (skipped when the tree has no jsmin built)
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -12,7 +13,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const vm = require('vm');
 
-const JSMIN = path.join(__dirname, '../../../staging_dir/hostpkg/bin/jsmin');
+const TREE = process.env.OPENWRT_TREE || path.join(__dirname, '../../..');
+const JSMIN = path.join(TREE, 'staging_dir/hostpkg/bin/jsmin');
 const VIEWS = path.join(__dirname, '../htdocs/luci-static/resources/view/unblock');
 
 for (const view of fs.readdirSync(VIEWS)) {
