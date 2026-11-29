@@ -1,0 +1,6 @@
+#!/bin/sh
+# An exit interface going up or down: update the routes of the exits.
+[ "$ACTION" = ifup ] || [ "$ACTION" = ifdown ] || exit 0
+/etc/init.d/unblock enabled || exit 0
+uci -q show unblock | grep -q "\.interface='$INTERFACE'$" || exit 0
+/etc/init.d/unblock routes
