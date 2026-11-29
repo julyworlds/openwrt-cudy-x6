@@ -1,4 +1,4 @@
-src-link custom ../custom-feed
+src-git custom https://github.com/julyworlds/openwrt-feed.git
 src-git packages https://git.openwrt.org/feed/packages.git
 src-git luci https://git.openwrt.org/project/luci.git
 src-git routing https://git.openwrt.org/feed/routing.git
