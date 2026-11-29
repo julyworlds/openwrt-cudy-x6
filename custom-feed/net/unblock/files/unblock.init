@@ -150,7 +150,9 @@ ruleset() {
 	done
 	for e in $EXITS; do
 		mark=$(exit_mark "$(exit_index "$e")")
-		echo "		ct mark and $MARK_MASK == $mark meta mark set meta mark and 0xf0ffffff or $mark"
+		# only the packets going out: the answers must take the normal route back
+		# to the client, not the table of the exit
+		echo "		ct direction original ct mark and $MARK_MASK == $mark meta mark set meta mark and 0xf0ffffff or $mark"
 	done
 	echo "	}"
 

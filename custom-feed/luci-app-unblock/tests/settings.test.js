@@ -34,3 +34,10 @@ test('list addresses: http or https, no spaces or quotes', () => {
 	assert.ok(!u(''));
 	assert.ok(!u(undefined));
 });
+
+test('section help is escaped HTML', () => {
+	const h = load('settings.js', ['help']).help;
+	assert.strictEqual(h('a <b> & c'), '<p>a &lt;b&gt; &amp; c</p>');
+	assert.match(h('p', ['x <y>']), /<ul [^>]*><li>x &lt;y&gt;<\/li><\/ul>/);
+	assert.match(h('p', ['one', 'two'], true), /^<p>p<\/p><ol [^>]*decimal[^>]*><li>one<\/li><li>two<\/li><\/ol>$/);
+});
