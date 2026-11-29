@@ -34,3 +34,12 @@ test('list addresses: http or https, no spaces or quotes', () => {
 	assert.ok(!u(''));
 	assert.ok(!u(undefined));
 });
+
+test('example summary: first paragraph of its heading comment', () => {
+	const s = load('settings.js', ['exampleSummary']).exampleSummary;
+	assert.strictEqual(s('# Spain: during football matches, ISPs block\n# Cloudflare addresses.\n#\n#  - source: x\nset a=b\n'),
+		'Spain: during football matches, ISPs block Cloudflare addresses.');
+	assert.strictEqual(s('#\n# After a blank line\nset x'), 'After a blank line');
+	assert.strictEqual(s('set unblock.a=b'), '');
+	assert.strictEqual(s(''), '');
+});

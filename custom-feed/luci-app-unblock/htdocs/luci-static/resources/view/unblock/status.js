@@ -57,10 +57,19 @@ function routedRows(status, now) {
 }
 
 function table(headers, rows, empty) {
-	return E('table', { 'class': 'table' }, [
+	return E('table', { 'class': 'table cbi-section-table' }, [
 		E('tr', { 'class': 'tr table-titles' }, headers.map(h => E('th', { 'class': 'th' }, h)))
-	].concat(rows.length ? rows.map(r => E('tr', { 'class': 'tr' }, r.map(c => E('td', { 'class': 'td' }, c))))
-		: [E('tr', { 'class': 'tr placeholder' }, E('td', { 'class': 'td' }, E('em', {}, empty)))]));
+	].concat(rows.length ? rows.map(r => E('tr', { 'class': 'tr cbi-rowstyle-1' }, r.map((c, i) =>
+		E('td', { 'class': 'td', 'data-title': headers[i] }, c))))
+		: [E('tr', { 'class': 'tr placeholder' }, E('td', { 'class': 'td', 'colspan': headers.length }, E('em', {}, empty)))]));
+}
+
+function section(title, description, content) {
+	return E('div', { 'class': 'cbi-section' }, [
+		E('h3', {}, title),
+		description ? E('div', { 'class': 'cbi-section-descr' }, description) : '',
+		content
+	]);
 }
 
 function parse(text) {
@@ -89,13 +98,14 @@ return view.extend({
 		return E('div', {}, [
 			warnings.length ? E('div', { 'class': 'alert-message warning' },
 				warnings.map(w => E('p', {}, w))) : '',
-			E('h3', {}, _('Lists')),
-			table([_('Source'), _('Exit'), _('Addresses'), _('Status'), _('Last update'), _('Last try')],
-				sourceRows(status, now), _('No list source.')),
-			E('h3', {}, _('Detected and routed')),
-			E('p', {}, status ? _('Probes made: %d, waiting to be probed: %d').format(status.probes, status.pending) : ''),
-			table([_('Address'), _('Detector'), _('Exit'), _('Routed'), _('Next check')],
-				routedRows(status, now), _('No address detected.'))
+			section(_('Lists'), _('Addresses published as blocked, routed through their exit.'),
+				table([_('List'), _('Exit'), _('Addresses'), _('Status'), _('Last update'), _('Last try')],
+					sourceRows(status, now), _('No list configured.'))),
+			section(_('Detected'),
+				status ? _('Addresses whose answer didn\'t come from the real server and that a check confirmed as blocked. Probes made: %d, waiting: %d.').format(status.probes, status.pending)
+					: _('Addresses whose answer didn\'t come from the real server and that a check confirmed as blocked.'),
+				table([_('Address'), _('Detector'), _('Exit'), _('Routed'), _('Next check')],
+					routedRows(status, now), _('No address detected.')))
 		]);
 	},
 
