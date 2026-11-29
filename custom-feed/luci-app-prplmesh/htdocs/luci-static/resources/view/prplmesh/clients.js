@@ -9,7 +9,10 @@ function capFlag(v) {
 	if (v === true)
 		return E('span', { 'style': 'color:green', 'title': _('Supported') }, '✓');
 	if (v === 'table')
-		return E('span', { 'style': 'color:#c80', 'title': _('Only from its last scan (table mode); some devices, like macOS, answer it empty') }, _('✓ (table)'));
+		return E('span', {
+			'style': 'color:#d4a000;cursor:help',
+			'title': _('Partial: it only reports the access points of its last scan (table mode), it does not measure them on request. Some devices, like macOS, answer it empty; then the access points measure the client themselves.')
+		}, '✓');
 	if (v === false)
 		return E('span', { 'style': 'color:#c00', 'title': _('Not supported') }, '✗');
 	return E('span', { 'title': _('Unknown') }, '?');
