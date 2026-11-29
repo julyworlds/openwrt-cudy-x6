@@ -1,6 +1,7 @@
 'use strict';
 'require view';
 'require form';
+'require fs';
 'require ui';
 'require uci';
 'require tools.widgets as widgets';
@@ -245,6 +246,55 @@ return view.extend({
 		o.datatype = 'or(cidr,ipaddr)';
 		o.textvalue = function(sid) { return countText(this.cfgvalue(sid), _('1 address'), _('%d addresses')); };
 
-		return m.render();
+		return m.render().then(node => E('div', {}, [node, this.renderProfile()]));
+	},
+
+	renderProfile() {
+		const PROFILE = '/usr/libexec/unblock/profile';
+		const UPLOAD = '/tmp/unblock-profile.conf';
+
+		const exportProfile = () => fs.exec(PROFILE, ['export']).then(res => {
+			if (res.code)
+				throw new Error(res.stderr || String(res.code));
+			const link = E('a', {
+				'href': URL.createObjectURL(new Blob([res.stdout], { type: 'text/plain' })),
+				'download': 'unblock.conf'
+			});
+			document.body.appendChild(link);
+			link.click();
+			link.remove();
+		}).catch(e => ui.addNotification(null, E('p', e.message), 'error'));
+
+		const importProfile = () => ui.uploadFile(UPLOAD)
+			.then(() => fs.exec(PROFILE, ['import', UPLOAD]))
+			.then(res => {
+				if (res.code)
+					throw new Error(res.stderr || String(res.code));
+				location.reload();
+			})
+			.catch(e => {
+				if (e && e.message)
+					ui.addNotification(null, E('p', _('The profile was not imported: %s').format(e.message)), 'error');
+			});
+
+		return E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('Profile')),
+			E('div', { 'class': 'cbi-section-descr' }, help(
+				_('A profile is a file with exits, lists, detectors and checks, in the format of /etc/config/unblock: to keep the configuration of a case, move it to another router or share it.'), [
+					_('Export downloads the current configuration (saved changes only).'),
+					_('Import adds the sections of a file: each one replaces the section of the same name, the others are kept. Files with other kinds of sections are refused.')
+				])),
+			E('div', { 'class': 'cbi-section-node' }, [
+				E('div', { 'class': 'cbi-value' }, [
+					E('label', { 'class': 'cbi-value-title' }, _('Profile file')),
+					E('div', { 'class': 'cbi-value-field' }, [
+						E('button', { 'class': 'cbi-button cbi-button-action', 'style': 'margin-right:.5em',
+							'click': ui.createHandlerFn(this, exportProfile) }, _('Export')),
+						E('button', { 'class': 'cbi-button cbi-button-apply',
+							'click': ui.createHandlerFn(this, importProfile) }, _('Import…'))
+					])
+				])
+			])
+		]);
 	}
 });

@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=unblock
 PKG_VERSION:=1.0
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -14,7 +14,7 @@ define Package/unblock
   CATEGORY:=Network
   SUBMENU:=Routing and Redirection
   TITLE:=Route ISP-blocked addresses through another exit
-  DEPENDS:=+curl +firewall4 +kmod-nft-core +kmod-nf-log
+  DEPENDS:=+curl +firewall4 +kmod-nft-core +kmod-nf-log +ucode +ucode-mod-uci +ucode-mod-fs
 endef
 
 define Package/unblock/description
@@ -47,6 +47,8 @@ define Package/unblock/install
 	$(INSTALL_CONF) ./files/unblock.config $(1)/etc/config/unblock
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_DATA) ./files/unblock.hotplug $(1)/etc/hotplug.d/iface/90-unblock
+	$(INSTALL_DIR) $(1)/usr/libexec/unblock
+	$(INSTALL_BIN) ./files/unblock.profile $(1)/usr/libexec/unblock/profile
 	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/forward
 	$(INSTALL_DATA) ./files/fw4/chain-pre/forward/30-unblock.nft \
 		$(1)/usr/share/nftables.d/chain-pre/forward/
