@@ -74,5 +74,3 @@ last element), `[*]` (any); an empty path is the item itself.
 to the ClientHello, window scale and MSS) to write detectors and checks;
 `unblockd extract json <items> <ip> [<condition> <value>] < file` shows what a
 source would load.
-
-Examples: `/usr/share/unblock/examples` (apply one with `uci batch`).

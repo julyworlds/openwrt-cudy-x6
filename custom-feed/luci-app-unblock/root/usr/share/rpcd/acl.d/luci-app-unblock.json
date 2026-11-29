@@ -12,24 +12,13 @@
 				],
 				"/tmp/run/unblock/status.json": [
 					"read"
-				],
-				"/usr/share/unblock/examples": [
-					"list"
-				],
-				"/usr/share/unblock/examples/*": [
-					"read"
 				]
 			}
 		},
 		"write": {
 			"uci": [
 				"unblock"
-			],
-			"file": {
-				"/usr/libexec/unblock/example": [
-					"exec"
-				]
-			}
+			]
 		}
 	}
 }
