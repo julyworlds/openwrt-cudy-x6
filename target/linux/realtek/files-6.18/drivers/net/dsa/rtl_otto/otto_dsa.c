@@ -21,19 +21,19 @@
 
 #include <asm/mach-rtl-otto/mach-rtl-otto.h>
 
-#include "fdb.h"
-#include "l2.h"
-#include "l3.h"
-#include "lag.h"
-#include "mac.h"
-#include "mirror.h"
+#include "otto_fdb.h"
+#include "otto_l2.h"
+#include "otto_l3.h"
+#include "otto_lag.h"
+#include "otto_mac.h"
+#include "otto_mirror.h"
 #include "otto_dsa.h"
-#include "pie.h"
-#include "qos.h"
-#include "stats.h"
-#include "stp.h"
-#include "tc.h"
-#include "vlan.h"
+#include "otto_pie.h"
+#include "otto_qos.h"
+#include "otto_stats.h"
+#include "otto_stp.h"
+#include "otto_tc.h"
+#include "otto_vlan.h"
 
 static const u8 ipv4_ll_mcast_addr_base[ETH_ALEN] = {
 	0x01, 0x00, 0x5e, 0x00, 0x00, 0x00
@@ -486,7 +486,7 @@ static u64 otto_dsa_83xx_mc_group_add_port(struct otto_dsa_priv *priv, int mc_gr
 	return portmask;
 }
 
-static u64 otto_dsa_mc_group_del_port(struct otto_dsa_priv *priv, int mc_group, int port)
+static u64 otto_dsa_83xx_mc_group_del_port(struct otto_dsa_priv *priv, int mc_group, int port)
 {
 	u64 portmask = priv->r->read_mcast_pmask(mc_group);
 
@@ -612,16 +612,9 @@ out:
 	return err;
 }
 
-static int otto_dsa_93xx_port_mdb_add(struct dsa_switch *ds, int port,
+static int otto_dsa_83xx_port_mdb_del(struct dsa_switch *ds, int port,
 				      const struct switchdev_obj_port_mdb *mdb,
 				      const struct dsa_db db)
-{
-	return -EOPNOTSUPP;
-}
-
-static int otto_dsa_port_mdb_del(struct dsa_switch *ds, int port,
-				 const struct switchdev_obj_port_mdb *mdb,
-				 const struct dsa_db db)
 {
 	struct otto_dsa_priv *priv = ds->priv;
 	u64 mac = ether_addr_to_u64(mdb->addr);
@@ -651,7 +644,7 @@ static int otto_dsa_port_mdb_del(struct dsa_switch *ds, int port,
 
 	if (idx >= 0) {
 		pr_debug("Found entry index %d, key %d and bucket %d\n", idx, idx >> 2, idx & 3);
-		portmask = otto_dsa_mc_group_del_port(priv, e.mc_portmask_index, port);
+		portmask = otto_dsa_83xx_mc_group_del_port(priv, e.mc_portmask_index, port);
 		if (!portmask) {
 			e.valid = false;
 			priv->r->write_l2_entry_using_hash(priv, idx >> 2, idx & 0x3, &e);
@@ -663,7 +656,7 @@ static int otto_dsa_port_mdb_del(struct dsa_switch *ds, int port,
 	idx = otto_l2_find_cam_entry(priv, seed, true, &e);
 
 	if (idx >= 0) {
-		portmask = otto_dsa_mc_group_del_port(priv, e.mc_portmask_index, port);
+		portmask = otto_dsa_83xx_mc_group_del_port(priv, e.mc_portmask_index, port);
 		if (!portmask) {
 			e.valid = false;
 			priv->r->write_cam(idx, &e);
@@ -820,7 +813,7 @@ const struct dsa_switch_ops rtldsa_83xx_switch_ops = {
 	.port_fdb_dump		= otto_fdb_port_dump,
 
 	.port_mdb_add		= otto_dsa_83xx_port_mdb_add,
-	.port_mdb_del		= otto_dsa_port_mdb_del,
+	.port_mdb_del		= otto_dsa_83xx_port_mdb_del,
 
 	.port_mirror_add	= otto_mirror_port_add,
 	.port_mirror_del	= otto_mirror_port_del,
@@ -879,9 +872,6 @@ const struct dsa_switch_ops rtldsa_93xx_switch_ops = {
 	.port_fdb_add		= otto_fdb_port_add,
 	.port_fdb_del		= otto_fdb_port_del,
 	.port_fdb_dump		= otto_fdb_port_dump,
-
-	.port_mdb_add		= otto_dsa_93xx_port_mdb_add,
-	.port_mdb_del		= otto_dsa_port_mdb_del,
 
 	.port_mirror_add	= otto_mirror_port_add,
 	.port_mirror_del	= otto_mirror_port_del,
@@ -1078,32 +1068,37 @@ static int otto_dsa_mdio_loaded(void)
 
 static int otto_dsa_ports_probe(struct otto_dsa_priv *priv)
 {
-	struct device_node *dn, *phy_node, *led_node;
+	struct device_node *ports __free(device_node) =
+		of_get_child_by_name(priv->dev->of_node, "ethernet-ports");
+	struct device_node *led_node __free(device_node) =
+		of_find_compatible_node(NULL, NULL, "realtek,rtl9300-leds");
+	struct device_node *phy_node;
 	u32 pn;
 
-	dn = of_find_compatible_node(NULL, NULL, "realtek,otto-switch");
-	if (!dn) {
-		dev_err(priv->dev, "No RTL switch node in DTS\n");
+	if (!ports) {
+		dev_err(priv->dev, "No ethernet-ports node in DTS\n");
 		return -ENODEV;
 	}
 
-	led_node = of_find_compatible_node(NULL, NULL, "realtek,rtl9300-leds");
-
-	for_each_node_by_name(dn, "port") {
+	for_each_available_child_of_node_scoped(ports, dn) {
 		const char *managed;
 		u32 led_set;
 		char led_set_str[16] = {0};
 
-		if (!of_device_is_available(dn))
-			continue;
-
 		if (of_property_read_u32(dn, "reg", &pn))
 			continue;
 
+		if (pn > priv->r->cpu_port) {
+			dev_err(priv->dev, "Port node %u is beyond the CPU port\n", pn);
+			continue;
+		}
+
 		phy_node = of_parse_phandle(dn, "phy-handle", 0);
+		priv->ports[pn].phy = !!phy_node;
+		of_node_put(phy_node);
 		priv->ports[pn].has_pcs = fwnode_property_present(of_fwnode_handle(dn),
 								  "pcs-handle");
-		if (pn != priv->r->cpu_port && !phy_node && !priv->ports[pn].has_pcs) {
+		if (pn != priv->r->cpu_port && !priv->ports[pn].phy && !priv->ports[pn].has_pcs) {
 			dev_err(priv->dev, "Port node %d has neither pcs-handle nor phy-handle\n", pn);
 			continue;
 		}
@@ -1116,13 +1111,11 @@ static int otto_dsa_ports_probe(struct otto_dsa_priv *priv)
 			sprintf(led_set_str, "led_set%d", led_set);
 			priv->ports[pn].leds_on_this_port = of_property_count_u32_elems(led_node, led_set_str);
 			if (priv->ports[pn].leds_on_this_port > 4) {
-				of_node_put(dn);
 				dev_err(priv->dev, "led_set %d for port %d configuration is invalid\n", led_set, pn);
 				return -ENODEV;
 			}
 		}
 
-		priv->ports[pn].phy = !!phy_node;
 		/* In-band status as phylink reads it */
 		if (!of_property_read_string(dn, "managed", &managed) &&
 		    !strcmp(managed, "in-band-status"))
