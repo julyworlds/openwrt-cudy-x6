@@ -116,6 +116,12 @@ struct rtldsa_ets {
 	struct rtldsa_red queue_red[MAX_PRIOS];
 };
 
+struct otto_dsa_red_cfg {
+	u16 min;
+	u16 max;
+	u16 rate;
+};
+
 struct otto_dsa_queue {
 	u64 drops;
 	u16 drops_hw;
@@ -137,13 +143,15 @@ struct rtldsa_port {
 	bool ets_offloaded;
 	struct otto_dsa_qdisc_stats ets_stats;
 	struct rtldsa_tbf tbf;
+	struct rtldsa_tbf tbf_prev;
 	struct rtldsa_tbf queue_tbf[MAX_PRIOS];
+	struct rtldsa_tbf queue_tbf_prev[MAX_PRIOS];
 	struct rtldsa_red red;
 	struct rtldsa_red red_prev;
 	struct rtldsa_red queue_red[MAX_PRIOS];
 	struct rtldsa_red queue_red_prev[MAX_PRIOS];
 	struct rtldsa_ets ets_prev;
-	u32 red_cfg[MAX_PRIOS];
+	struct otto_dsa_red_cfg red_cfg[MAX_PRIOS];
 	struct otto_dsa_queue queues[MAX_PRIOS];
 	unsigned long cached_flags;
 	u64 pm;
@@ -612,7 +620,7 @@ struct otto_dsa_priv {
 	u64 red_ports;
 
 	/** @red_cfg: RED setting of each queue, shared by all ports in @red_ports */
-	u32 red_cfg[MAX_PRIOS];
+	struct otto_dsa_red_cfg red_cfg[MAX_PRIOS];
 
 	/** @drops_ports: Port (bit) has the drop counters of its queues polled */
 	u64 drops_ports;
