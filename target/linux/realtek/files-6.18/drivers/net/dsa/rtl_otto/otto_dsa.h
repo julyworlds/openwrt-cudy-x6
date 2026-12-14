@@ -670,6 +670,10 @@ struct otto_dsa_priv {
 	 */
 	struct mutex counters_lock;
 
+	struct notifier_block vlan_mac_nb;
+	struct delayed_work vlan_mac_work;
+	u8 vlan_mac_retry_shift;
+
 	/* What keeps the L2 entries, by L2 index and by key, see otto_fdb.c */
 	struct xarray l2_holds;
 	DECLARE_HASHTABLE(l2_hold_keys, 10);
