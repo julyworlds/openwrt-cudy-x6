@@ -2,6 +2,7 @@
 
 #include <asm/mach-rtl-otto/mach-rtl-otto.h>
 #include <linux/bitmap.h>
+#include <linux/bitops.h>
 #include <linux/errno.h>
 #include <linux/etherdevice.h>
 #include <linux/iopoll.h>
@@ -775,9 +776,15 @@ static int otto_pie_838x_write_action(u32 r[],  struct pie_rule *pr)
 	return 0;
 }
 
-static void otto_pie_838x_read_action(u32 r[],  struct pie_rule *pr)
+static int otto_pie_838x_read_action(u32 r[], struct pie_rule *pr)
 {
 	u16 *aif = (u16 *)&r[17];
+
+	/* Each selector consumes one of the four fields supported by
+	 * otto_pie_838x_write_action(). The drop bits consume none.
+	 */
+	if (hweight32(r[17] & GENMASK(13, 0)) > 4)
+		return -EIO;
 
 	aif--;
 
@@ -820,6 +827,8 @@ static void otto_pie_838x_read_action(u32 r[],  struct pie_rule *pr)
 		pr->itpid_data = *aif--;
 	if (pr->shaper_sel) /* Traffic shaper action */
 		pr->shaper_data = *aif--;
+
+	return 0;
 }
 
 static void otto_pie_838x_rule_dump_raw(u32 r[])
@@ -860,9 +869,7 @@ int otto_pie_838x_rule_read(struct otto_dsa_priv *priv, int idx, struct  pie_rul
 
 	otto_pie_838x_read_templated(r, pr, rtl838x_fixed_templates[(t_select >> (pr->tid * 3)) & 0x7]);
 
-	otto_pie_838x_read_action(r, pr);
-
-	return 0;
+	return otto_pie_838x_read_action(r, pr);
 }
 
 int otto_pie_838x_rule_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
@@ -1638,7 +1645,7 @@ static void otto_pie_839x_write_action(u32 r[],  struct pie_rule *pr)
 	r[16] |= pr->bypass_ibc_sc ? BIT(7) : 0;
 }
 
-static void otto_pie_839x_read_action(u32 r[],  struct pie_rule *pr)
+static int otto_pie_839x_read_action(u32 r[], struct pie_rule *pr)
 {
 	if (r[13] & BIT(3)) { /* ACT_MASK_FWD set, is it a drop? */
 		if ((r[13] & 0x7) == 1) {
@@ -1667,6 +1674,8 @@ static void otto_pie_839x_read_action(u32 r[],  struct pie_rule *pr)
 	pr->bypass_all = r[16] & BIT(9);
 	pr->bypass_igr_stp = r[16] & BIT(8);
 	pr->bypass_ibc_sc = r[16] & BIT(7);
+
+	return 0;
 }
 
 static void otto_pie_839x_rule_dump_raw(u32 r[])
@@ -1696,19 +1705,18 @@ void otto_pie_839x_rule_dump(struct  pie_rule *pr)
 
 int otto_pie_839x_rule_read(struct otto_dsa_priv *priv, int idx, struct  pie_rule *pr)
 {
-	int tbl = otto_table_acquire(RTL8390_TBL_IACL);
-	u32 r[17];
-	int block = idx / PIE_BLOCK_SIZE;
-	u32 t_select;
-	int err;
-
-	regmap_read(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(block), &t_select);
+	int tbl, err, block = idx / PIE_BLOCK_SIZE;
+	u32 r[17], t_select, tmpl;
 
 	memset(pr, 0, sizeof(*pr));
+
+	tbl = otto_table_acquire(RTL8390_TBL_IACL);
 	if (tbl < 0)
 		return tbl;
 
-	err = __otto_table_read(tbl, idx, &r);
+	err = regmap_read(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(block), &t_select);
+	if (!err)
+		err = __otto_table_read(tbl, idx, &r);
 	otto_table_release(tbl);
 	if (err)
 		return err;
@@ -1720,11 +1728,13 @@ int otto_pie_839x_rule_read(struct otto_dsa_priv *priv, int idx, struct  pie_rul
 	pr_debug("%s: template_selectors %08x, tid: %d\n", __func__, t_select, pr->tid);
 	otto_pie_839x_rule_dump_raw(r);
 
-	otto_pie_839x_read_templated(r, pr, rtl839x_fixed_templates[(t_select >> (pr->tid * 3)) & 0x7]);
+	tmpl = (t_select >> (pr->tid * 3)) & 0x7;
+	if (tmpl >= ARRAY_SIZE(rtl839x_fixed_templates))
+		return -EIO;
 
-	otto_pie_839x_read_action(r, pr);
+	otto_pie_839x_read_templated(r, pr, rtl839x_fixed_templates[tmpl]);
 
-	return 0;
+	return otto_pie_839x_read_action(r, pr);
 }
 
 int otto_pie_839x_rule_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
